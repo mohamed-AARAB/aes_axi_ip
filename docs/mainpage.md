@@ -153,7 +153,7 @@ digraph enc_dec_flow {
   edge [fontname="Helvetica", fontsize=9, fontcolor="#334155"];
 
   subgraph cluster_enc {
-    label="Encrypt Path  (s_axis_iv_tuser = 0  |  CTRL.DECRYPT = 0)  —  Post-GCTR GHASH Tap";
+    label="Encrypt Path  (s_axis_iv_tuser = 0  |  CTRL.DECRYPT = 0):  Post-GCTR GHASH Tap";
     labelloc="t";
     style="rounded,filled";
     fillcolor="#edf7ed";
@@ -183,7 +183,7 @@ digraph enc_dec_flow {
   }
 
   subgraph cluster_dec {
-    label="Decrypt Path  (s_axis_iv_tuser = 1  |  CTRL.DECRYPT = 1)  —  Pre-GCTR GHASH Tap";
+    label="Decrypt Path  (s_axis_iv_tuser = 1  |  CTRL.DECRYPT = 1):  Pre-GCTR GHASH Tap";
     labelloc="t";
     style="rounded,filled";
     fillcolor="#fff4e5";
@@ -313,7 +313,7 @@ digraph zynq_dma {
   }
 
   subgraph cluster_pl {
-    label="Zynq-7010 PL  (Programmable Logic — Iterative Mode Fits in ~41.4% LUTs)";
+    label="Zynq-7010 PL  (Programmable Logic: Iterative Mode Fits in ~41.4% LUTs)";
     labelloc="t";
     style="rounded,filled";
     fillcolor="#eef4ff";
@@ -456,7 +456,7 @@ Verified with **0 inferred latches, 0 combinational loops, and 0 structural erro
 
 | Target / Configuration | Part | Slice LUTs | Slice FFs | BRAM36 | DSP | Achieved Fmax | Throughput | Power |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `aes_gcm_hw_bist` (Iter 128b, Radix-16, ROM) | Zynq-7010 (`xc7z010-1`) | 6,312 (35.9%) | 5,740 (16.3%) | 4.0 (6.7%) | 0 | **124.81 MHz** | — | 0.237 W |
+| `aes_gcm_hw_bist` (Iter 128b, Radix-16, ROM) | Zynq-7010 (`xc7z010-1`) | 6,312 (35.9%) | 5,740 (16.3%) | 4.0 (6.7%) | 0 | **124.81 MHz** | N/A | 0.237 W |
 | `aes_gcm_axi_top` (Iter 128b, Radix-16, ROM) | Zynq-7010 (`xc7z010-1`) | 7,284 (41.4%) | 6,981 (19.8%) | 0.5 (0.8%) | 0 | **117.84 MHz** | **1.37 Gbps** (AES-128) | 0.229 W |
 | `aes_gcm_axi_top` (Iter 128b, Radix-16, Canright) | Zynq-7010 (`xc7z010-1`) | 7,853 (44.6%) | 6,873 (19.5%) | 0.0 (0.0%) | 0 | 89.01 MHz | 1.04 Gbps (AES-128) | 0.398 W |
 | `aes_gcm_axi_top` (Pipe 128b, Radix-128, ROM) | Zynq-7020 (`xc7z020-1`) | 25,164 (47.3%) | 6,553 (6.2%) | 56.0 (40.0%) | 0 | **111.57 MHz** | **14.28 Gbps** (1 blk/cyc) | 0.456 W |
