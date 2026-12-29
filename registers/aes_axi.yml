@@ -1,0 +1,279 @@
+register_blocks:
+  - name: aes_axi
+    byte_size: 256
+    comment: AXI4-Lite Control and Status Register block for the AES-GCM AXI4-Stream IP.
+    registers:
+      # ------------------------------------------------------------------------
+      # 0x00: IP Identification & Version (Fixed Read-Only)
+      # ------------------------------------------------------------------------
+      - name: version
+        offset_address: 0x00
+        comment: Fixed IP identifier (0xAE56 = AES-GCM) and version (major.minor = 01.00).
+        bit_fields:
+          - name: minor
+            bit_assignment: { lsb: 0, width: 8 }
+            type: rof
+            initial_value: 0x00
+          - name: major
+            bit_assignment: { lsb: 8, width: 8 }
+            type: rof
+            initial_value: 0x01
+          - name: ip_id
+            bit_assignment: { lsb: 16, width: 16 }
+            type: rof
+            initial_value: 0xAE56
+
+      # ------------------------------------------------------------------------
+      # 0x04: Hardware Capabilities (Read-Only, tied to VHDL generics)
+      # ------------------------------------------------------------------------
+      - name: caps
+        offset_address: 0x04
+        comment: Synthesized hardware configuration capability straps.
+        bit_fields:
+          - name: pipelined
+            bit_assignment: { lsb: 0, width: 1 }
+            type: ro
+            comment: 1 when built with 15-stage 1-block/cycle pipelined AES core.
+          - name: aes192_en
+            bit_assignment: { lsb: 1, width: 1 }
+            type: ro
+            comment: 1 when AES-192 hardware support is enabled.
+          - name: verify_tag_en
+            bit_assignment: { lsb: 2, width: 1 }
+            type: ro
+            comment: 1 when constant-time decrypt tag verification is enabled.
+          - name: big_endian
+            bit_assignment: { lsb: 3, width: 1 }
+            type: ro
+            comment: 1 when external AXI4-Stream byte order is NIST big-endian.
+          - name: zeroize_en
+            bit_assignment: { lsb: 4, width: 1 }
+            type: ro
+            comment: 1 when optional 1-cycle key/secret zeroization (CMD.ZEROIZE) is enabled.
+          - name: tag_trunc_en
+            bit_assignment: { lsb: 5, width: 1 }
+            type: ro
+            comment: 1 when optional NIST truncated tag lengths (CTRL.TAG_LEN) are enabled.
+          - name: arb_iv_en
+            bit_assignment: { lsb: 6, width: 1 }
+            type: ro
+            comment: 1 when optional arbitrary-length IV stream (s_axis_arb_iv_*) is enabled.
+          - name: data_width_bytes
+            bit_assignment: { lsb: 8, width: 8 }
+            type: ro
+            comment: External AXI4-Stream TDATA width in bytes (1, 2, 4, 8, 16, or 32).
+          - name: ghash_radix
+            bit_assignment: { lsb: 16, width: 8 }
+            type: ro
+            comment: GF(2^128) multiplier bits per cycle (1, 2, 4, 8, 16, 32, 64, or 128).
+
+      # ------------------------------------------------------------------------
+      # 0x08: Control Register (Read/Write)
+      # ------------------------------------------------------------------------
+      - name: ctrl
+        offset_address: 0x08
+        comment: Core operating mode and interface routing controls.
+        bit_fields:
+          - name: key_size
+            bit_assignment: { lsb: 0, width: 2 }
+            type: rw
+            initial_value: 0
+            comment: "AES key size for CMD.LOAD_KEY: 0=128-bit, 1=192-bit, 2=256-bit."
+          - name: iv_src
+            bit_assignment: { lsb: 2, width: 1 }
+            type: rw
+            initial_value: 0
+            comment: "0=AXI4-Stream s_axis_iv/s_axis_exp_tag, 1=CSR IV/EXP_TAG + CMD.START_PKT."
+          - name: decrypt
+            bit_assignment: { lsb: 3, width: 1 }
+            type: rw
+            initial_value: 0
+            comment: "Packet direction when IV_SRC=1: 0=Encrypt, 1=Decrypt."
+          - name: tag_auto_accept
+            bit_assignment: { lsb: 4, width: 1 }
+            type: rw
+            initial_value: 0
+            comment: "0=Stream tag out on m_axis_tag, 1=Auto-sink tag internally into TAG_0..3 CSRs."
+          - name: tag_len
+            bit_assignment: { lsb: 5, width: 3 }
+            type: rw
+            initial_value: 0
+            comment: "Tag length when CAPS.TAG_TRUNC_EN=1: 0=128b, 1=120b, 2=112b, 3=104b, 4=96b, 5=64b, 6=32b."
+
+      # ------------------------------------------------------------------------
+      # 0x0C: Command Register (Write-1-to-Trigger single-cycle pulses)
+      # ------------------------------------------------------------------------
+      - name: cmd
+        offset_address: 0x0C
+        comment: One-shot command triggers (always read back as 0).
+        bit_fields:
+          - name: load_key
+            bit_assignment: { lsb: 0, width: 1 }
+            type: w1trg
+            comment: Trigger key expansion and H = E_K(0^128) derivation from KEY_0..7 and CTRL.KEY_SIZE.
+          - name: start_pkt
+            bit_assignment: { lsb: 1, width: 1 }
+            type: w1trg
+            comment: Enqueue CSR IV_0..2, CTRL.DECRYPT, and EXP_TAG_0..3 into core (when CTRL.IV_SRC=1).
+          - name: soft_rst
+            bit_assignment: { lsb: 2, width: 1 }
+            type: w1trg
+            comment: Synchronously reset AES-GCM datapath, pending queues, and PKT_COUNT (preserves CSRs).
+          - name: zeroize
+            bit_assignment: { lsb: 3, width: 1 }
+            type: w1trg
+            comment: 1-cycle zeroization of KEY[0..7], EXP_TAG[0..3], round keys, H, E_K(J0), and datapath (when CAPS.ZEROIZE_EN=1).
+
+      # ------------------------------------------------------------------------
+      # 0x10: Live Status Register (Read-Only)
+      # ------------------------------------------------------------------------
+      - name: status
+        offset_address: 0x10
+        comment: Live hardware status flags.
+        bit_fields:
+          - name: key_ready
+            bit_assignment: { lsb: 0, width: 1 }
+            type: ro
+            comment: 1 when core is idle and ready to accept a new key load.
+          - name: key_expanded
+            bit_assignment: { lsb: 1, width: 1 }
+            type: ro
+            comment: 1 when key expansion and hash subkey H derivation are complete.
+          - name: key_error
+            bit_assignment: { lsb: 2, width: 1 }
+            type: ro
+            comment: 1 when the last key load requested an invalid/disabled key size.
+          - name: iv_pending
+            bit_assignment: { lsb: 3, width: 1 }
+            type: ro
+            comment: 1 while a CSR-queued IV is waiting to be accepted by the core.
+          - name: exp_tag_pending
+            bit_assignment: { lsb: 4, width: 1 }
+            type: ro
+            comment: 1 while a CSR-queued expected tag is waiting to be accepted by the core.
+          - name: tag_captured
+            bit_assignment: { lsb: 5, width: 1 }
+            type: ro
+            comment: 1 once at least one authentication tag has been captured in TAG_0..3.
+          - name: last_tag_match
+            bit_assignment: { lsb: 6, width: 1 }
+            type: ro
+            comment: Verification result of the most recently captured tag (1=decrypt tag matched).
+
+      # ------------------------------------------------------------------------
+      # 0x14: Interrupt Status Register (Write-1-to-Clear, Hardware Set)
+      # ------------------------------------------------------------------------
+      - name: irq_status
+        offset_address: 0x14
+        comment: Sticky interrupt status flags (hardware-set, software write-1-to-clear).
+        bit_fields:
+          - name: key_done
+            bit_assignment: { lsb: 0, width: 1 }
+            type: w1c
+            initial_value: 0
+            comment: Set when key expansion and H derivation finish cleanly.
+          - name: key_err
+            bit_assignment: { lsb: 1, width: 1 }
+            type: w1c
+            initial_value: 0
+            comment: Set when a key load fails due to invalid or disabled key size.
+          - name: pkt_done
+            bit_assignment: { lsb: 2, width: 1 }
+            type: w1c
+            initial_value: 0
+            comment: Set when a packet completes and its authentication tag is published.
+          - name: tag_mismatch
+            bit_assignment: { lsb: 3, width: 1 }
+            type: w1c
+            initial_value: 0
+            comment: Set when a decrypt packet finishes with an authentication tag mismatch.
+
+      # ------------------------------------------------------------------------
+      # 0x18: Interrupt Enable Register (Read/Write)
+      # ------------------------------------------------------------------------
+      - name: irq_enable
+        offset_address: 0x18
+        comment: Per-source interrupt enable mask driving irq_o.
+        bit_fields:
+          - name: key_done
+            bit_assignment: { lsb: 0, width: 1 }
+            type: rw
+            initial_value: 0
+          - name: key_err
+            bit_assignment: { lsb: 1, width: 1 }
+            type: rw
+            initial_value: 0
+          - name: pkt_done
+            bit_assignment: { lsb: 2, width: 1 }
+            type: rw
+            initial_value: 0
+          - name: tag_mismatch
+            bit_assignment: { lsb: 3, width: 1 }
+            type: rw
+            initial_value: 0
+
+      # ------------------------------------------------------------------------
+      # 0x1C: Completed Packet Counter (Read-Only)
+      # ------------------------------------------------------------------------
+      - name: pkt_count
+        offset_address: 0x1C
+        comment: Count of completed packets (cleared on hardware reset or CMD.SOFT_RST).
+        bit_fields:
+          - name: value
+            bit_assignment: { lsb: 0, width: 32 }
+            type: ro
+
+      # ------------------------------------------------------------------------
+      # 0x20..0x3C: 256-Bit Base Key (Write-Only, reads return 0 for security)
+      # Big-endian word order: KEY[0] = bits 255..224 (MSB), KEY[7] = bits 31..0.
+      # ------------------------------------------------------------------------
+      - name: key
+        offset_address: 0x20
+        size: [8]
+        comment: 256-bit big-endian base key (write-only, hardware-clearable on CMD.ZEROIZE).
+        bit_fields:
+          - name: value
+            bit_assignment: { lsb: 0, width: 32 }
+            type: [custom, { sw_read: none, sw_write: default, hw_clear: true }]
+            initial_value: 0
+
+      # ------------------------------------------------------------------------
+      # 0x40..0x48: 96-Bit Initialization Vector (Read/Write, used when IV_SRC=1)
+      # Big-endian word order: IV[0] = bits 95..64 (MSB), IV[2] = bits 31..0.
+      # ------------------------------------------------------------------------
+      - name: iv
+        offset_address: 0x40
+        size: [3]
+        comment: 96-bit big-endian IV used when CTRL.IV_SRC=1 (IV[0] = MSB; cleared on CMD.ZEROIZE).
+        bit_fields:
+          - name: value
+            bit_assignment: { lsb: 0, width: 32 }
+            type: [custom, { sw_read: default, sw_write: default, hw_clear: true }]
+            initial_value: 0
+
+      # ------------------------------------------------------------------------
+      # 0x50..0x5C: 128-Bit Expected Tag (Write-Only, used when IV_SRC=1 & DECRYPT=1)
+      # Big-endian word order: EXP_TAG[0] = bits 127..96 (MSB).
+      # ------------------------------------------------------------------------
+      - name: exp_tag
+        offset_address: 0x50
+        size: [4]
+        comment: 128-bit big-endian expected authentication tag for CSR decrypt mode (write-only, cleared on CMD.ZEROIZE).
+        bit_fields:
+          - name: value
+            bit_assignment: { lsb: 0, width: 32 }
+            type: [custom, { sw_read: none, sw_write: default, hw_clear: true }]
+            initial_value: 0
+
+      # ------------------------------------------------------------------------
+      # 0x60..0x6C: 128-Bit Captured Authentication Tag (Read-Only)
+      # Big-endian word order: TAG[0] = bits 127..96 (MSB).
+      # ------------------------------------------------------------------------
+      - name: tag
+        offset_address: 0x60
+        size: [4]
+        comment: Most recently computed 128-bit big-endian authentication tag (TAG[0] = MSB).
+        bit_fields:
+          - name: value
+            bit_assignment: { lsb: 0, width: 32 }
+            type: ro

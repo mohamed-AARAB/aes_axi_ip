@@ -1,0 +1,14 @@
+build/
+docs/build/
+coverage/
+rtl/generated/*
+sw/generated/*
+test/sim_build/
+test/results.xml
+test/vhdl/vunit_out
+__pycache__/
+*.vcd
+*.ghw
+abc.history
+test/vhdl/work/
+work/

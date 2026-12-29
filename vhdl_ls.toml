@@ -1,0 +1,13 @@
+standard = "2008"
+# The preferred case for completions.
+preferred_case = "lower"
+
+[libraries]
+# Map all VHDL files to the 'work' library using glob patterns.
+# vhdl-ls automatically figures out the correct compilation order.
+default.files = [
+    "rtl/rggen-vhdl-rtl/*.vhd",
+    "rtl/generated/*.vhd",
+    "rtl/src/*.vhd",
+    "test/vhdl/*.vhd",
+]

@@ -1,0 +1,93 @@
+---
+
+indent:
+  options:
+    comment:
+        align_with_end_of_declarative_part: true
+        align_with_end_of_statement_part: true
+
+rule:
+  # ============================================================================
+  # Casing Rules
+  # ============================================================================
+
+  # Force all identifiers globally to lowercase by default, then override 
+  # constants and generics explicitly to uppercase.
+  global:
+    case: lower
+    indent_size: 2
+    # style: no_blank_line
+
+  group:
+    blank_line:
+      disable: true
+
+  # Force constant identifiers to UPPERCASE
+  type_500:
+    case: upper
+
+  # Force constant identifiers to UPPERCASE
+  constant_004:
+    case: upper
+
+  # Force generic identifiers to UPPERCASE in entity/component declarations
+  generic_007:
+    case: upper
+
+  # Force generic identifiers to UPPERCASE in instantiations (generic maps)
+  generic_map_002:
+    case: upper
+
+  instantiation_034:
+     method: entity
+
+  case_006:
+    style: no_blank_line
+  case_009:
+    disable: true
+    # style: no_blank_line
+  case_200:
+    style: no_blank_line
+  case_201:
+    style: no_blank_line
+
+  loop_statement_201:
+    disable: true
+    # style: no_blank_line
+  loop_statement_202:
+    disable: true
+    # style: no_blank_line
+
+  if_030:
+    disable: true
+    # style: no_blank_line
+  if_031:
+    # style: no_code
+    disable: true
+
+  library_008:
+    indent_size: 0
+  context_ref_001:
+    disable: true
+
+  # ============================================================================
+  # Compact Array Initializations
+  # ============================================================================
+  constant_016:
+    first_paren_new_line: 'yes'
+    last_paren_new_line: 'yes'
+    open_paren_new_line: 'yes'
+    close_paren_new_line: 'yes'
+    new_line_after_comma: 'ignore'
+    assign_on_single_line: 'yes'
+
+  signal_007:
+    disable: true
+  variable_007:
+    disable: true
+
+  # Allow Doxygen postfix comments (--!<) without triggering the '--!' prefix pattern
+  comment_100:
+    patterns:
+      - '--|'
+

@@ -1,0 +1,61 @@
+# Doxygen configuration for VHDL-2008 AES-GCM AXI4-Stream IP
+
+PROJECT_NAME           = "AES-GCM AXI4-Stream IP"
+PROJECT_BRIEF          = "Configurable FPGA & ASIC friendly AXI4-Stream AES-GCM IP core in VHDL-2008"
+OUTPUT_DIRECTORY       = docs/build
+
+# VHDL-specific extraction settings
+OPTIMIZE_OUTPUT_VHDL   = YES
+INHERIT_DOCS           = NO
+HIDE_SCOPE_NAMES       = YES
+ENABLE_PREPROCESSING   = NO
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_PACKAGE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+CASE_SENSE_NAMES       = NO
+SORT_MEMBER_DOCS       = NO
+JAVADOC_AUTOBRIEF      = YES
+MULTILINE_CPP_IS_BRIEF = NO
+
+# Markdown & main page settings
+MARKDOWN_SUPPORT       = YES
+USE_MDFILE_AS_MAINPAGE = docs/mainpage.md
+
+# Input sources
+INPUT                  = docs/mainpage.md rtl/src rtl/bist
+FILE_PATTERNS          = *.vhd *.vhdl *.md
+RECURSIVE              = YES
+
+# Source browsing
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = NO
+STRIP_CODE_COMMENTS    = NO
+REFERENCED_BY_RELATION = YES
+REFERENCES_RELATION    = YES
+
+# Output formats
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+
+# Graphviz diagrams (hierarchy & instantiation graphs)
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES
+DOT_GRAPH_MAX_NODES    = 100
+UML_LOOK               = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+INCLUDED_BY_GRAPH      = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+
+# Diagnostics
+QUIET                  = NO
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES

@@ -1,0 +1,3 @@
+[submodule "rtl/rggen-vhdl-rtl"]
+	path = rtl/rggen-vhdl-rtl
+	url = https://github.com/rggen/rggen-vhdl-rtl.git

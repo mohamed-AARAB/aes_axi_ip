@@ -1,0 +1,224 @@
+name: AES-GCM AXI IP CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: aes-axi-ip-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  OSS_CAD_TAG: "2026-12-27"
+  OSS_CAD_STAMP: "20261227"
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # 1. VSG Coding-Style Lint + RgGen Regeneration + C99 Driver Compile Check
+  # ----------------------------------------------------------------------------
+  lint-and-sw:
+    name: VSG Lint, RgGen & C Driver
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Ruby (for RgGen)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install VSG, Ruff, and RgGen
+        run: |
+          pip install --no-cache-dir vsg ruff
+          gem install --no-document rggen rggen-vhdl rggen-c-header
+
+      - name: Regenerate CSR RTL, C header, and Markdown docs
+        run: make regs
+
+      - name: Run VSG and Ruff style/format checks
+        run: make lint
+
+      - name: Verify FuseSoC core file is in sync with VHDL generics
+        run: make core-check
+
+      - name: Compile-check freestanding C99 bare-metal driver header
+        run: make sw-check
+
+  # ----------------------------------------------------------------------------
+  # 2. GHDL --synth + Yosys Structural / Latch / Comb-Loop Synthesis Check
+  # ----------------------------------------------------------------------------
+  synth-check:
+    name: Synthesis Readiness (GHDL + Yosys)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Ruby (for RgGen)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install RgGen
+        run: gem install --no-document rggen rggen-vhdl rggen-c-header
+
+      - name: Cache OSS CAD Suite (GHDL + Yosys)
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: ~/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_STAMP }}
+
+      - name: Download OSS CAD Suite
+        if: steps.cache-oss-cad.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_STAMP}.tgz" \
+            | tar -xz -C ~
+
+      - name: Add OSS CAD Suite to PATH
+        run: echo "$HOME/oss-cad-suite/bin" >> "$GITHUB_PATH"
+
+      - name: Regenerate CSRs
+        run: make regs
+
+      - name: Run synthesis readiness checks & publish overview table
+        run: |
+          make synth-check | tee /tmp/synth_top.txt
+          make synth-check SYNTH_TOP=aes_gcm | tee /tmp/synth_core.txt
+          {
+            echo "## Synthesis Readiness Overview"
+            echo '```text'
+            cat /tmp/synth_top.txt
+            cat /tmp/synth_core.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ----------------------------------------------------------------------------
+  # 3. Full VUnit VHDL Regression Suite (306 Tests on GHDL)
+  # ----------------------------------------------------------------------------
+  vunit-regression:
+    name: VUnit Regression (306 Tests, GHDL)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Ruby (for RgGen)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install VUnit and RgGen
+        run: |
+          pip install --no-cache-dir vunit-hdl
+          gem install --no-document rggen rggen-vhdl rggen-c-header
+
+      - name: Cache OSS CAD Suite (GHDL)
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: ~/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_STAMP }}
+
+      - name: Download OSS CAD Suite
+        if: steps.cache-oss-cad.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_STAMP}.tgz" \
+            | tar -xz -C ~
+
+      - name: Regenerate CSRs and run all VUnit tests
+        run: |
+          export PATH="$PATH:$HOME/oss-cad-suite/bin"
+          make regs
+          make test-ghdl
+
+  # ----------------------------------------------------------------------------
+  # 4. cocotb AXI4-Lite + AXI4-Stream System-Level Matrix (OpenSSL Golden Ref)
+  # ----------------------------------------------------------------------------
+  cocotb-system:
+    name: cocotb (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iter128
+            args: "G_PIPELINED=false G_AXIS_DATA_W=128 G_GHASH_RADIX=16 G_ENABLE_AES192=true"
+          - name: pipe128_linerate_id
+            args: "G_PIPELINED=true G_AXIS_DATA_W=128 G_GHASH_RADIX=128 G_ENABLE_AES192=true G_ID_EN=true G_DEST_EN=true"
+          - name: iter32_no192_id
+            args: "G_PIPELINED=false G_AXIS_DATA_W=32 G_GHASH_RADIX=16 G_ENABLE_AES192=false G_ID_EN=true G_DEST_EN=true"
+          - name: iter64_be
+            args: "G_PIPELINED=false G_AXIS_DATA_W=64 G_GHASH_RADIX=32 G_AXIS_BIG_ENDIAN=true G_ENABLE_AES192=true"
+          - name: pipe256_be_id
+            args: "G_PIPELINED=true G_AXIS_DATA_W=256 G_GHASH_RADIX=128 G_AXIS_BIG_ENDIAN=true G_ENABLE_AES192=true G_ID_EN=true G_DEST_EN=true"
+          - name: pipe128_all_opt
+            args: "G_PIPELINED=true G_AXIS_DATA_W=128 G_GHASH_RADIX=128 G_IV_FIFO_DEPTH=4 G_COMPACT_SBOX=true G_ENABLE_ZEROIZE=true G_ENABLE_TAG_TRUNC=true G_ENABLE_ARB_IV=true G_ID_EN=true G_DEST_EN=true"
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Ruby (for RgGen)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install cocotb, cocotbext-axi, and RgGen
+        run: |
+          pip install --no-cache-dir cocotb cocotbext-axi
+          gem install --no-document rggen rggen-vhdl rggen-c-header
+
+      - name: Cache OSS CAD Suite (GHDL)
+        id: cache-oss-cad
+        uses: actions/cache@v4
+        with:
+          path: ~/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ env.OSS_CAD_STAMP }}
+
+      - name: Download OSS CAD Suite
+        if: steps.cache-oss-cad.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_TAG}/oss-cad-suite-linux-x64-${OSS_CAD_STAMP}.tgz" \
+            | tar -xz -C ~
+
+      - name: Regenerate CSRs and run cocotb system suite
+        run: |
+          export PATH="$PATH:$HOME/oss-cad-suite/bin"
+          make regs
+          make -C test clean all SIM=ghdl ${{ matrix.args }}
