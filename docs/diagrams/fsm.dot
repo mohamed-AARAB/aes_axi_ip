@@ -1,0 +1,130 @@
+digraph aes_gcm_fsm {
+  rankdir=LR;
+  splines=true;
+  nodesep=0.55;
+  ranksep=0.85;
+  pad=0.35;
+  bgcolor="#ffffff";
+  fontname="Helvetica";
+  fontsize=12;
+  fontcolor="#0f172a";
+
+  node [
+    fontname="Helvetica",
+    fontsize=10,
+    fontcolor="#0f172a",
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#ffffff",
+    color="#334155",
+    penwidth=1.6,
+    margin="0.16,0.10"
+  ];
+
+  edge [
+    fontname="Helvetica",
+    fontsize=9,
+    fontcolor="#0f172a",
+    arrowsize=0.85
+  ];
+
+  rst_in [
+    shape=octagon,
+    fillcolor="#fef2f2",
+    color="#b91c1c",
+    penwidth=2.2,
+    label=<<b>ZEROIZE / RESET</b><br/><font point-size="8.5" color="#7f1d1d">From Any State: aresetn = 0<br/>CMD.SOFT_RST | CMD.ZEROIZE (1 cyc)</font>>
+  ];
+
+  st_uninit [
+    fillcolor="#0f172a",
+    color="#0f172a",
+    fontcolor="#ffffff",
+    penwidth=2.0,
+    label=<<b>ST_UNINIT</b><br/><font point-size="8.5" color="#cbd5e1">Idle | No Valid Key</font>>
+  ];
+
+  st_key_exp [
+    fillcolor="#fffbeb",
+    color="#b45309",
+    penwidth=1.8,
+    label=<<b>ST_KEY_EXP</b><br/><font point-size="8.5" color="#475569">Expand Round Keys<br/>AES-128 / 192 / 256</font>>
+  ];
+
+  st_calc_h [
+    fillcolor="#ffffff",
+    color="#1d4ed8",
+    penwidth=1.8,
+    label=<<b>ST_CALC_H</b><br/><font point-size="8.5" color="#475569">H = E_K(0^128)<br/>shared u_aes_gctr</font>>
+  ];
+
+  st_ready [
+    fillcolor="#065f46",
+    color="#022c22",
+    fontcolor="#ffffff",
+    penwidth=2.2,
+    label=<<b>ST_READY</b><br/><font point-size="8.5" color="#cbd5e1">Valid Key &amp; H<br/>Await Re-Key or IV</font>>
+  ];
+
+  st_arb_iv [
+    fillcolor="#eef2ff",
+    color="#4338ca",
+    style="rounded,dashed,filled",
+    penwidth=1.8,
+    label=<<b>ST_CALC_J0_GHASH</b><br/><font point-size="8.5" color="#475569">G_ENABLE_ARB_IV = true<br/>Reuse u_ghash for J0</font>>
+  ];
+
+  st_calc_ej0 [
+    fillcolor="#ffffff",
+    color="#1d4ed8",
+    penwidth=1.8,
+    label=<<b>ST_CALC_EJ0</b><br/><font point-size="8.5" color="#475569">E_K(J0) Tag Mask<br/>shared u_aes_gctr</font>>
+  ];
+
+  subgraph cluster_pkt {
+    label=<<b>ST_PROCESS_PKT</b>  <font point-size="9" color="#1d4ed8">(RTL State: Data Streaming + Tag Finalize)</font>>;
+    labelloc="t";
+    labeljust="l";
+    style="rounded,filled";
+    fillcolor="#f0f7ff";
+    color="#93c5fd";
+    penwidth=1.6;
+    margin=16;
+
+    st_proc_data [
+      fillcolor="#1e3a8a",
+      color="#0f172a",
+      fontcolor="#ffffff",
+      penwidth=2.2,
+      label=<<b>ST_PROCESS_DATA</b><br/><font point-size="8.5" color="#cbd5e1">ICB = inc_32(J0) | GCTR + GHASH Stream<br/>Latch EXP_TAG (if dec)</font>>
+    ];
+
+    st_final_tag [
+      fillcolor="#ffffff",
+      color="#047857",
+      penwidth=1.8,
+      label=<<b>FINAL_TAG</b><br/><font point-size="8.5" color="#475569">(GHASH XOR E_K(J0)) &amp; mask<br/>CT Compare | Emit m_axis_tag_*</font>>
+    ];
+  }
+
+  // Zeroize / reset return (bold crimson)
+  rst_in -> st_uninit [color="#b91c1c", penwidth=2.4, fontcolor="#991b1b", label="1-cyc sync reset\n/ ZEROIZE wipe"];
+
+  // Key setup and error handling
+  st_uninit  -> st_key_exp [color="#b45309", penwidth=1.8, fontcolor="#92400e", label="key_valid_i &\nkey_ready_o"];
+  st_key_exp -> st_uninit  [style=dashed, color="#b91c1c", penwidth=1.4, fontcolor="#991b1b", label="key_error &\n!has_valid_key"];
+  st_key_exp -> st_calc_h  [color="#1d4ed8", penwidth=1.8, fontcolor="#1e3a8a", label="done &\n!key_error"];
+  st_key_exp -> st_ready   [style=dashed, color="#b45309", penwidth=1.4, fontcolor="#92400e", label="key_error & has_valid_key\n(keep prior key)"];
+  st_calc_h  -> st_ready   [color="#047857", penwidth=1.8, fontcolor="#065f46", label="H latched"];
+
+  // Packet start branches (priority order)
+  st_ready  -> st_key_exp  [style=dashed, color="#4338ca", penwidth=1.4, fontcolor="#3730a3", label="1. Re-key\n(priority)"];
+  st_ready  -> st_calc_ej0 [color="#047857", penwidth=2.2, fontcolor="#065f46", label="2. 96b IV Fast Path\nJ0 = IV || 0x00000001"];
+  st_ready  -> st_arb_iv   [style=dashed, color="#4338ca", penwidth=1.4, fontcolor="#3730a3", label="3. G_ENABLE_ARB_IV\ns_axis_arb_iv"];
+  st_arb_iv -> st_calc_ej0 [style=dashed, color="#4338ca", penwidth=1.4, fontcolor="#3730a3", label="J0 = GHASH_H\n(IV pad + len)"];
+
+  // Packet execution & completion
+  st_calc_ej0  -> st_proc_data [color="#1d4ed8", penwidth=1.8, fontcolor="#1e3a8a", label="E_K(J0) latched"];
+  st_proc_data -> st_final_tag [color="#047857", penwidth=1.8, fontcolor="#065f46", label="GHASH done &\nexp_tag ready"];
+  st_final_tag -> st_ready     [color="#1d4ed8", penwidth=1.8, fontcolor="#1e3a8a", label="m_axis_tlast &\nm_axis_tag accepted"];
+}

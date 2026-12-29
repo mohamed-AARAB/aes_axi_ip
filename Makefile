@@ -26,12 +26,16 @@ TB_FILES    := $(sort $(wildcard $(VUNIT_DIR)/*.vhd))
 VHDL_FILES  := $(RTL_FILES) $(BIST_FILES) $(TB_FILES)
 PY_FILES    := $(sort $(wildcard scripts/*.py) $(wildcard $(COCOTB_DIR)/*.py) $(wildcard $(VUNIT_DIR)/*.py))
 DOCS_DIR    := docs
+DIAG_DIR    := $(DOCS_DIR)/diagrams
+DIAG_DOTS   := $(sort $(wildcard $(DIAG_DIR)/*.dot))
+DIAG_SVGS   := $(DIAG_DOTS:.dot=.svg)
 DOXYFILE    := $(DOCS_DIR)/Doxyfile
 DOCS_BUILD  := $(DOCS_DIR)/build
+DOT         ?= dot
 VSG_CONFIG  := vsg_config.yaml
 
 .PHONY: help compile test test-list test-nvc test-ghdl test-cocotb \
-        coverage regs core core-check sw-check docs lint format synth-check \
+        coverage regs core core-check sw-check diagrams docs lint format synth-check \
         vivado-bench check clean distclean
 
 # ==============================================================================
@@ -86,9 +90,18 @@ sw-check: ## Compile-check freestanding bare-metal C99 driver header
 	gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsyntax-only -x c sw/aes_gcm_driver.h
 
 # ==============================================================================
-# Documentation (Doxygen)
+# Documentation & Architecture Diagrams (Graphviz + Doxygen)
 # ==============================================================================
-docs: ## Generate HTML RTL documentation with Doxygen into docs/build/html
+$(DIAG_DIR)/%.svg: $(DIAG_DIR)/%.dot
+	@command -v $(DOT) >/dev/null 2>&1 || { \
+		echo "Error: '$(DOT)' (Graphviz) not found in PATH."; \
+		exit 1; \
+	}
+	$(DOT) -Tsvg $< -o $@
+
+diagrams: $(DIAG_SVGS) ## Render all Graphviz architecture diagrams into docs/diagrams/*.svg
+
+docs: diagrams ## Generate HTML RTL documentation with Doxygen into docs/build/html
 	@command -v $(DOXYGEN) >/dev/null 2>&1 || { \
 		echo "Error: '$(DOXYGEN)' not found in PATH. Install doxygen (e.g. 'sudo pacman -S doxygen' or 'sudo apt install doxygen')."; \
 		exit 1; \

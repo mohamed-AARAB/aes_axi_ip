@@ -25,6 +25,7 @@ USE_MDFILE_AS_MAINPAGE = docs/mainpage.md
 
 # Input sources
 INPUT                  = docs/mainpage.md rtl/src rtl/bist
+DOTFILE_DIRS           = docs/diagrams
 FILE_PATTERNS          = *.vhd *.vhdl *.md
 RECURSIVE              = YES
 

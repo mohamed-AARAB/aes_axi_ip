@@ -27,83 +27,23 @@ Configurable, vendor-independent VHDL-2008 **NIST SP 800-38D AES-GCM** authentic
 
 ## Architecture Overview
 
+All diagrams are rendered from a single Graphviz source of truth in `docs/diagrams/*.dot` (`make diagrams`) so GitHub and Doxygen display identical vector graphics.
+
+### System Architecture & Control / Data / Auth Planes
+
+![System Architecture](docs/diagrams/arch.svg)
+
 ### Encrypt vs. Decrypt Dataflow
 
-```mermaid
-flowchart LR
-  subgraph ENC["Encrypt Path (IV tuser = 0 | CTRL.DECRYPT = 0): Post-GCTR GHASH Tap"]
-    direction LR
-    EIN["s_axis_*\nAAD + PT"] --> EGBI["u_in_gearbox\n8..256b to 128b BE\n(flush on AAD)"]
-    EGBI --> EINF["u_in_fork\n(tap inactive)"]
-    EINF --> EGCTR["aes_gctr\nAAD: bypass\nPT XOR E_K(ICB)"]
-    EGCTR --> EOUTF["u_out_fork\n(ACTIVE TAP)"]
-    EOUTF --> EGBO["u_out_gearbox\n128b BE to 8..256b"]
-    EGBO --> EOUT["m_axis_*\nAAD + CT"]
+![Encrypt vs. Decrypt Dataflow](docs/diagrams/enc_dec.svg)
 
-    EICB["ICB = inc_32(J0)"] -.-> EGCTR
-    EOUTF -->|"post-GCTR AAD + CT"| EGHASH["ghash\nRadix 1..128"]
-    EEJ0["E_K(J0) + Mask"] -.-> EXOR["XOR E_K(J0)\n& tag_len_mask"]
-    EGHASH --> EXOR
-    EXOR --> ETAG["m_axis_tag_*\nTAG (tuser = 0)"]
-  end
+### Packet Lifecycle & Arbitrary-IV J0 FSM
 
-  subgraph DEC["Decrypt Path (IV tuser = 1 | CTRL.DECRYPT = 1): Pre-GCTR GHASH Tap"]
-    direction LR
-    DIN["s_axis_*\nAAD + CT"] --> DGBI["u_in_gearbox\n8..256b to 128b BE\n(flush on AAD)"]
-    DGBI --> DINF["u_in_fork\n(ACTIVE TAP)"]
-    DINF --> DGCTR["aes_gctr\nAAD: bypass\nCT XOR E_K(ICB)"]
-    DGCTR --> DOUTF["u_out_fork\n(tap inactive)"]
-    DOUTF --> DGBO["u_out_gearbox\n128b BE to 8..256b"]
-    DGBO --> DOUT["m_axis_*\nAAD + PT"]
-
-    DICB["ICB = inc_32(J0)"] -.-> DGCTR
-    DINF -->|"pre-GCTR AAD + CT"| DGHASH["ghash\nRadix 1..128"]
-    DEJ0["E_K(J0) + Mask"] -.-> DXOR["XOR E_K(J0)\n& tag_len_mask"]
-    DGHASH --> DXOR
-    DEXP["EXP_TAG (128b)"] -.-> DCMP["Constant-Time Compare\n((calc XOR exp) & mask) == 0"]
-    DXOR --> DCMP
-    DCMP --> DTAG["m_axis_tag_*\nTAG (tuser = match)"]
-  end
-```
+![Packet Lifecycle and Arbitrary-IV J0 FSM](docs/diagrams/fsm.svg)
 
 ### Zynq-7010 AXI DMA SoC Integration
 
-```mermaid
-flowchart LR
-  subgraph PS_TX["Zynq-7010 PS7 (TX Memory & CPU)"]
-    DDR_TX["DDR3 Memory\nTX Buffer (AAD + PT/CT)\nvia S_AXI_HP0"]
-    CPU["ARM Cortex-A9\nsw/zynq_dma_demo.c"]
-  end
-
-  subgraph PL["Zynq-7010 PL (Iterative Mode ~41.4% LUTs)"]
-    IC["AXI SmartConnect\n(M_AXI_GP0)"]
-    MM2S["AXI DMA MM2S\n(no tuser sideband)"]
-    TAGGER["axis_aad_tagger\n0x0 AAD_LEN_BYTES\n0x4 FRAME_COUNT\nmid-beat split"]
-    GCM["aes_gcm_axi_top\nIter 128b, Radix-16, ROM\n117.84 MHz | 1.37 Gbps"]
-    S2MM["AXI DMA S2MM\n(same AXI DMA IP)"]
-    SB["IV / Exp-Tag / Tag\nCSR (IV_SRC=1) or\ns_axis_iv / m_axis_tag"]
-  end
-
-  subgraph PS_RX["Zynq-7010 PS7 (RX Memory & GIC)"]
-    DDR_RX["DDR3 Memory\nRX Buffer (AAD + CT/PT)\nvia S_AXI_HP0"]
-    GIC["PS7 GIC\nIRQ_F2P"]
-  end
-
-  DDR_TX -->|"MM2S AXI4"| MM2S
-  MM2S -->|"m_axis_mm2s"| TAGGER
-  TAGGER -->|"tuser(0): 1=AAD"| GCM
-  GCM -->|"AAD + CT/PT"| S2MM
-  S2MM -->|"S2MM AXI4"| DDR_RX
-
-  CPU -.->|"M_AXI_GP0"| IC
-  IC -.->|"DMA CSRs"| MM2S
-  IC -.->|"AAD_LEN"| TAGGER
-  IC -.->|"KEY, CTRL, CMD, TAG"| GCM
-  SB <-.-> GCM
-
-  GCM -.->|"irq_o"| GIC
-  S2MM -.->|"mm2s/s2mm introut"| GIC
-```
+![Zynq-7010 AXI DMA SoC Integration](docs/diagrams/zynq.svg)
 
 ### Design Highlights
 
