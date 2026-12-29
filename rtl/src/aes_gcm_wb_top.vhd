@@ -1,9 +1,9 @@
 --! @file aes_gcm_wb_top.vhd
 --! @brief Top-level Wishbone B4 + AXI4-Stream AES-GCM IP wrapper.
---! @details Wraps `aes_gcm_axi_top` with `wb_to_axil_bridge` to expose a
---!          native 32-bit Wishbone B4 control plane while keeping a single
---!          active-low `aresetn` boundary and preserving 100% register-map,
---!          C99 driver, and AXI4-Stream data-plane compatibility.
+--! @details Thin 1-hop shell pairing `wb_to_csr` directly with
+--!          `aes_gcm_csr_core`, eliminating any AXI4-Lite intermediary logic
+--!          while keeping the exact same register map and active-low `aresetn`
+--!          top-level reset convention.
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -27,24 +27,24 @@ entity aes_gcm_wb_top is
     G_ENABLE_ZEROIZE   : boolean  := false; --!< Enable 1-cycle synchronous wipe of keys/IV/tags via CMD.ZEROIZE.
     G_ENABLE_TAG_TRUNC : boolean  := false; --!< Enable NIST SP 800-38D truncated tag lengths (CTRL.TAG_LEN).
     G_ENABLE_ARB_IV    : boolean  := false; --!< Enable arbitrary-length IV stream (s_axis_arb_iv_*) via GHASH.
-    G_WB_ADDR_W        : positive := 8      --!< Wishbone B4 slave byte address width in bits (>= 8).
+    G_WB_ADDR_W        : positive := 8      --!< Wishbone B4 slave address width in bits (>= 8).
   );
   port (
-    aclk    : in    std_logic; --!< Shared Wishbone B4 and AXI4-Stream clock.
+    aclk    : in    std_logic; --!< Shared Wishbone and AXI4-Stream clock.
     aresetn : in    std_logic; --!< Active-low reset (top-level IP boundary).
     irq_o   : out   std_logic; --!< Active-high level interrupt output (masked IRQ_STATUS).
 
     --! @name Wishbone B4 Control & Status Register Slave Interface
     --! @{
-    wb_cyc_i   : in    std_logic;                                  --!< Wishbone bus cycle active.
-    wb_stb_i   : in    std_logic;                                  --!< Wishbone transfer strobe.
-    wb_we_i    : in    std_logic;                                  --!< Wishbone write ('1') or read ('0').
+    wb_cyc_i   : in    std_logic;                                  --!< Wishbone cycle active.
+    wb_stb_i   : in    std_logic;                                  --!< Wishbone strobe (request valid).
+    wb_we_i    : in    std_logic;                                  --!< Wishbone write enable ('1'=Write, '0'=Read).
     wb_adr_i   : in    std_logic_vector(G_WB_ADDR_W - 1 downto 0); --!< Wishbone byte address.
     wb_dat_i   : in    std_logic_vector(31 downto 0);              --!< Wishbone write data.
-    wb_sel_i   : in    std_logic_vector(3 downto 0);               --!< Wishbone byte lane selects.
-    wb_stall_o : out   std_logic;                                  --!< Wishbone pipelined stall indicator.
-    wb_ack_o   : out   std_logic;                                  --!< Wishbone normal completion acknowledge.
-    wb_err_o   : out   std_logic;                                  --!< Wishbone error completion response.
+    wb_sel_i   : in    std_logic_vector(3 downto 0);               --!< Wishbone byte select strobes.
+    wb_stall_o : out   std_logic;                                  --!< Wishbone pipelined stall.
+    wb_ack_o   : out   std_logic;                                  --!< Wishbone 1-cycle acknowledge pulse.
+    wb_err_o   : out   std_logic;                                  --!< Wishbone 1-cycle error pulse.
     wb_dat_o   : out   std_logic_vector(31 downto 0);              --!< Wishbone read data.
     --! @}
 
@@ -112,72 +112,48 @@ end entity aes_gcm_wb_top;
 
 architecture rtl of aes_gcm_wb_top is
 
-  signal w_wb_rst      : std_logic;
-  signal w_axi_awaddr  : std_logic_vector(G_WB_ADDR_W - 1 downto 0);
-  signal w_axi_awprot  : std_logic_vector(2 downto 0);
-  signal w_axi_awvalid : std_logic;
-  signal w_axi_awready : std_logic;
-  signal w_axi_wdata   : std_logic_vector(31 downto 0);
-  signal w_axi_wstrb   : std_logic_vector(3 downto 0);
-  signal w_axi_wvalid  : std_logic;
-  signal w_axi_wready  : std_logic;
-  signal w_axi_bresp   : std_logic_vector(1 downto 0);
-  signal w_axi_bvalid  : std_logic;
-  signal w_axi_bready  : std_logic;
-  signal w_axi_araddr  : std_logic_vector(G_WB_ADDR_W - 1 downto 0);
-  signal w_axi_arprot  : std_logic_vector(2 downto 0);
-  signal w_axi_arvalid : std_logic;
-  signal w_axi_arready : std_logic;
-  signal w_axi_rdata   : std_logic_vector(31 downto 0);
-  signal w_axi_rresp   : std_logic_vector(1 downto 0);
-  signal w_axi_rvalid  : std_logic;
-  signal w_axi_rready  : std_logic;
+  signal w_wb_rst     : std_logic;
+  signal w_csr_valid  : std_logic;
+  signal w_csr_access : std_logic_vector(1 downto 0);
+  signal w_csr_addr   : std_logic_vector(G_WB_ADDR_W - 1 downto 0);
+  signal w_csr_wdata  : std_logic_vector(31 downto 0);
+  signal w_csr_wstrb  : std_logic_vector(3 downto 0);
+  signal w_csr_ready  : std_logic;
+  signal w_csr_status : std_logic_vector(1 downto 0);
+  signal w_csr_rdata  : std_logic_vector(31 downto 0);
 
 begin
 
   w_wb_rst <= not aresetn;
 
-  --! Wishbone B4 slave to AXI4-Lite master control bridge.
-  u_wb_bridge : entity work.wb_to_axil_bridge(rtl)
+  u_wb_adapter : entity work.wb_to_csr(rtl)
     generic map (
       G_ADDR_W => G_WB_ADDR_W
     )
     port map (
-      wb_clk_i      => aclk,
-      wb_rst_i      => w_wb_rst,
-      wb_cyc_i      => wb_cyc_i,
-      wb_stb_i      => wb_stb_i,
-      wb_we_i       => wb_we_i,
-      wb_adr_i      => wb_adr_i,
-      wb_dat_i      => wb_dat_i,
-      wb_sel_i      => wb_sel_i,
-      wb_stall_o    => wb_stall_o,
-      wb_ack_o      => wb_ack_o,
-      wb_err_o      => wb_err_o,
-      wb_dat_o      => wb_dat_o,
-      m_axi_awaddr  => w_axi_awaddr,
-      m_axi_awprot  => w_axi_awprot,
-      m_axi_awvalid => w_axi_awvalid,
-      m_axi_awready => w_axi_awready,
-      m_axi_wdata   => w_axi_wdata,
-      m_axi_wstrb   => w_axi_wstrb,
-      m_axi_wvalid  => w_axi_wvalid,
-      m_axi_wready  => w_axi_wready,
-      m_axi_bresp   => w_axi_bresp,
-      m_axi_bvalid  => w_axi_bvalid,
-      m_axi_bready  => w_axi_bready,
-      m_axi_araddr  => w_axi_araddr,
-      m_axi_arprot  => w_axi_arprot,
-      m_axi_arvalid => w_axi_arvalid,
-      m_axi_arready => w_axi_arready,
-      m_axi_rdata   => w_axi_rdata,
-      m_axi_rresp   => w_axi_rresp,
-      m_axi_rvalid  => w_axi_rvalid,
-      m_axi_rready  => w_axi_rready
+      wb_clk_i     => aclk,
+      wb_rst_i     => w_wb_rst,
+      wb_cyc_i     => wb_cyc_i,
+      wb_stb_i     => wb_stb_i,
+      wb_we_i      => wb_we_i,
+      wb_adr_i     => wb_adr_i,
+      wb_dat_i     => wb_dat_i,
+      wb_sel_i     => wb_sel_i,
+      wb_stall_o   => wb_stall_o,
+      wb_ack_o     => wb_ack_o,
+      wb_err_o     => wb_err_o,
+      wb_dat_o     => wb_dat_o,
+      csr_valid_o  => w_csr_valid,
+      csr_access_o => w_csr_access,
+      csr_addr_o   => w_csr_addr,
+      csr_wdata_o  => w_csr_wdata,
+      csr_wstrb_o  => w_csr_wstrb,
+      csr_ready_i  => w_csr_ready,
+      csr_status_i => w_csr_status,
+      csr_rdata_i  => w_csr_rdata
     );
 
-  --! Core AXI4-Lite + AXI4-Stream AES-GCM IP instance.
-  u_aes_gcm_axi : entity work.aes_gcm_axi_top(rtl)
+  u_core : entity work.aes_gcm_csr_core(rtl)
     generic map (
       G_ENABLE_AES192    => G_ENABLE_AES192,
       G_PIPELINED        => G_PIPELINED,
@@ -196,31 +172,20 @@ begin
       G_ENABLE_ZEROIZE   => G_ENABLE_ZEROIZE,
       G_ENABLE_TAG_TRUNC => G_ENABLE_TAG_TRUNC,
       G_ENABLE_ARB_IV    => G_ENABLE_ARB_IV,
-      G_AXI_ADDR_W       => G_WB_ADDR_W
+      G_CSR_ADDR_W       => G_WB_ADDR_W
     )
     port map (
       aclk                  => aclk,
       aresetn               => aresetn,
       irq_o                 => irq_o,
-      s_axi_awaddr          => w_axi_awaddr,
-      s_axi_awprot          => w_axi_awprot,
-      s_axi_awvalid         => w_axi_awvalid,
-      s_axi_awready         => w_axi_awready,
-      s_axi_wdata           => w_axi_wdata,
-      s_axi_wstrb           => w_axi_wstrb,
-      s_axi_wvalid          => w_axi_wvalid,
-      s_axi_wready          => w_axi_wready,
-      s_axi_bresp           => w_axi_bresp,
-      s_axi_bvalid          => w_axi_bvalid,
-      s_axi_bready          => w_axi_bready,
-      s_axi_araddr          => w_axi_araddr,
-      s_axi_arprot          => w_axi_arprot,
-      s_axi_arvalid         => w_axi_arvalid,
-      s_axi_arready         => w_axi_arready,
-      s_axi_rdata           => w_axi_rdata,
-      s_axi_rresp           => w_axi_rresp,
-      s_axi_rvalid          => w_axi_rvalid,
-      s_axi_rready          => w_axi_rready,
+      csr_valid_i           => w_csr_valid,
+      csr_access_i          => w_csr_access,
+      csr_addr_i            => w_csr_addr,
+      csr_wdata_i           => w_csr_wdata,
+      csr_wstrb_i           => w_csr_wstrb,
+      csr_ready_o           => w_csr_ready,
+      csr_status_o          => w_csr_status,
+      csr_rdata_o           => w_csr_rdata,
       s_axis_iv_tdata       => s_axis_iv_tdata,
       s_axis_iv_tuser       => s_axis_iv_tuser,
       s_axis_iv_tvalid      => s_axis_iv_tvalid,

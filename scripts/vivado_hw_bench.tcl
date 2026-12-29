@@ -71,8 +71,7 @@ set vhdl_files [list \
     [file join $rggen_dir "rggen_register_common.vhd"] \
     [file join $rggen_dir "rggen_default_register.vhd"] \
     [file join $rggen_dir "rggen_adapter_common.vhd"] \
-    [file join $rggen_dir "rggen_axi4lite_skid_buffer.vhd"] \
-    [file join $rggen_dir "rggen_axi4lite_adapter.vhd"] \
+    [file join $rggen_dir "rggen_native_adapter.vhd"] \
     [file join $ip_root   "rtl" "generated" "aes_axi.vhd"] \
     [file join $rtl_dir   "aes_pkg.vhd"] \
     [file join $rtl_dir   "aes_funcs.vhd"] \
@@ -93,6 +92,8 @@ set vhdl_files [list \
     [file join $rtl_dir   "gf128_mul.vhd"] \
     [file join $rtl_dir   "ghash.vhd"] \
     [file join $rtl_dir   "aes_gcm.vhd"] \
+    [file join $rtl_dir   "aes_gcm_csr_core.vhd"] \
+    [file join $rtl_dir   "axil_to_csr.vhd"] \
     [file join $rtl_dir   "aes_gcm_axi_top.vhd"] \
 ]
 

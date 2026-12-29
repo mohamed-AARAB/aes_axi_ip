@@ -18,8 +18,7 @@ filesets:
       - rtl/rggen-vhdl-rtl/rggen_register_common.vhd
       - rtl/rggen-vhdl-rtl/rggen_default_register.vhd
       - rtl/rggen-vhdl-rtl/rggen_adapter_common.vhd
-      - rtl/rggen-vhdl-rtl/rggen_axi4lite_skid_buffer.vhd
-      - rtl/rggen-vhdl-rtl/rggen_axi4lite_adapter.vhd
+      - rtl/rggen-vhdl-rtl/rggen_native_adapter.vhd
       - rtl/generated/aes_axi.vhd
     file_type: vhdlSource-2008
 
@@ -48,6 +47,8 @@ filesets:
 
   top_rtl:
     files:
+      - rtl/src/aes_gcm_csr_core.vhd
+      - rtl/src/axil_to_csr.vhd
       - rtl/src/aes_gcm_axi_top.vhd
     file_type: vhdlSource-2008
 

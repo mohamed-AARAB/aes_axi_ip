@@ -1,8 +1,8 @@
 --! @file aes_gcm_apb_top.vhd
 --! @brief Top-level AMBA APB4 + AXI4-Stream AES-GCM IP wrapper.
---! @details Wraps `aes_gcm_axi_top` with `apb4_to_axil_bridge` to expose a
---!          native 32-bit AMBA APB4 control plane while preserving 100%
---!          register-map, C99 driver, and AXI4-Stream data-plane compatibility.
+--! @details Thin 1-hop shell pairing `apb4_to_csr` (0-wait-state AMBA APB4)
+--!          directly with `aes_gcm_csr_core`, eliminating any AXI4-Lite
+--!          intermediary logic while keeping the exact same register map.
 library ieee;
 use ieee.std_logic_1164.all;
 
@@ -26,7 +26,7 @@ entity aes_gcm_apb_top is
     G_ENABLE_ZEROIZE   : boolean  := false; --!< Enable 1-cycle synchronous wipe of keys/IV/tags via CMD.ZEROIZE.
     G_ENABLE_TAG_TRUNC : boolean  := false; --!< Enable NIST SP 800-38D truncated tag lengths (CTRL.TAG_LEN).
     G_ENABLE_ARB_IV    : boolean  := false; --!< Enable arbitrary-length IV stream (s_axis_arb_iv_*) via GHASH.
-    G_APB_ADDR_W       : positive := 8      --!< APB4 slave byte address width in bits (>= 8).
+    G_APB_ADDR_W       : positive := 8      --!< APB4 slave address width in bits (>= 8).
   );
   port (
     aclk    : in    std_logic; --!< Shared APB4 and AXI4-Stream clock.
@@ -37,7 +37,7 @@ entity aes_gcm_apb_top is
     --! @{
     psel    : in    std_logic;                                   --!< APB4 slave select.
     penable : in    std_logic;                                   --!< APB4 access phase enable.
-    pwrite  : in    std_logic;                                   --!< APB4 write ('1') or read ('0').
+    pwrite  : in    std_logic;                                   --!< APB4 direction ('1'=Write, '0'=Read).
     paddr   : in    std_logic_vector(G_APB_ADDR_W - 1 downto 0); --!< APB4 byte address.
     pwdata  : in    std_logic_vector(31 downto 0);               --!< APB4 write data.
     pstrb   : in    std_logic_vector(3 downto 0);                --!< APB4 write byte strobes.
@@ -111,69 +111,45 @@ end entity aes_gcm_apb_top;
 
 architecture rtl of aes_gcm_apb_top is
 
-  signal w_axi_awaddr  : std_logic_vector(G_APB_ADDR_W - 1 downto 0);
-  signal w_axi_awprot  : std_logic_vector(2 downto 0);
-  signal w_axi_awvalid : std_logic;
-  signal w_axi_awready : std_logic;
-  signal w_axi_wdata   : std_logic_vector(31 downto 0);
-  signal w_axi_wstrb   : std_logic_vector(3 downto 0);
-  signal w_axi_wvalid  : std_logic;
-  signal w_axi_wready  : std_logic;
-  signal w_axi_bresp   : std_logic_vector(1 downto 0);
-  signal w_axi_bvalid  : std_logic;
-  signal w_axi_bready  : std_logic;
-  signal w_axi_araddr  : std_logic_vector(G_APB_ADDR_W - 1 downto 0);
-  signal w_axi_arprot  : std_logic_vector(2 downto 0);
-  signal w_axi_arvalid : std_logic;
-  signal w_axi_arready : std_logic;
-  signal w_axi_rdata   : std_logic_vector(31 downto 0);
-  signal w_axi_rresp   : std_logic_vector(1 downto 0);
-  signal w_axi_rvalid  : std_logic;
-  signal w_axi_rready  : std_logic;
+  signal w_csr_valid  : std_logic;
+  signal w_csr_access : std_logic_vector(1 downto 0);
+  signal w_csr_addr   : std_logic_vector(G_APB_ADDR_W - 1 downto 0);
+  signal w_csr_wdata  : std_logic_vector(31 downto 0);
+  signal w_csr_wstrb  : std_logic_vector(3 downto 0);
+  signal w_csr_ready  : std_logic;
+  signal w_csr_status : std_logic_vector(1 downto 0);
+  signal w_csr_rdata  : std_logic_vector(31 downto 0);
 
 begin
 
-  --! AMBA APB4 slave to AXI4-Lite master control bridge.
-  u_apb_bridge : entity work.apb4_to_axil_bridge(rtl)
+  u_apb_adapter : entity work.apb4_to_csr(rtl)
     generic map (
       G_ADDR_W => G_APB_ADDR_W
     )
     port map (
-      pclk          => aclk,
-      presetn       => aresetn,
-      psel          => psel,
-      penable       => penable,
-      pwrite        => pwrite,
-      paddr         => paddr,
-      pwdata        => pwdata,
-      pstrb         => pstrb,
-      pprot         => pprot,
-      pready        => pready,
-      prdata        => prdata,
-      pslverr       => pslverr,
-      m_axi_awaddr  => w_axi_awaddr,
-      m_axi_awprot  => w_axi_awprot,
-      m_axi_awvalid => w_axi_awvalid,
-      m_axi_awready => w_axi_awready,
-      m_axi_wdata   => w_axi_wdata,
-      m_axi_wstrb   => w_axi_wstrb,
-      m_axi_wvalid  => w_axi_wvalid,
-      m_axi_wready  => w_axi_wready,
-      m_axi_bresp   => w_axi_bresp,
-      m_axi_bvalid  => w_axi_bvalid,
-      m_axi_bready  => w_axi_bready,
-      m_axi_araddr  => w_axi_araddr,
-      m_axi_arprot  => w_axi_arprot,
-      m_axi_arvalid => w_axi_arvalid,
-      m_axi_arready => w_axi_arready,
-      m_axi_rdata   => w_axi_rdata,
-      m_axi_rresp   => w_axi_rresp,
-      m_axi_rvalid  => w_axi_rvalid,
-      m_axi_rready  => w_axi_rready
+      pclk         => aclk,
+      presetn      => aresetn,
+      psel         => psel,
+      penable      => penable,
+      pwrite       => pwrite,
+      paddr        => paddr,
+      pwdata       => pwdata,
+      pstrb        => pstrb,
+      pprot        => pprot,
+      pready       => pready,
+      prdata       => prdata,
+      pslverr      => pslverr,
+      csr_valid_o  => w_csr_valid,
+      csr_access_o => w_csr_access,
+      csr_addr_o   => w_csr_addr,
+      csr_wdata_o  => w_csr_wdata,
+      csr_wstrb_o  => w_csr_wstrb,
+      csr_ready_i  => w_csr_ready,
+      csr_status_i => w_csr_status,
+      csr_rdata_i  => w_csr_rdata
     );
 
-  --! Core AXI4-Lite + AXI4-Stream AES-GCM IP instance.
-  u_aes_gcm_axi : entity work.aes_gcm_axi_top(rtl)
+  u_core : entity work.aes_gcm_csr_core(rtl)
     generic map (
       G_ENABLE_AES192    => G_ENABLE_AES192,
       G_PIPELINED        => G_PIPELINED,
@@ -192,31 +168,20 @@ begin
       G_ENABLE_ZEROIZE   => G_ENABLE_ZEROIZE,
       G_ENABLE_TAG_TRUNC => G_ENABLE_TAG_TRUNC,
       G_ENABLE_ARB_IV    => G_ENABLE_ARB_IV,
-      G_AXI_ADDR_W       => G_APB_ADDR_W
+      G_CSR_ADDR_W       => G_APB_ADDR_W
     )
     port map (
       aclk                  => aclk,
       aresetn               => aresetn,
       irq_o                 => irq_o,
-      s_axi_awaddr          => w_axi_awaddr,
-      s_axi_awprot          => w_axi_awprot,
-      s_axi_awvalid         => w_axi_awvalid,
-      s_axi_awready         => w_axi_awready,
-      s_axi_wdata           => w_axi_wdata,
-      s_axi_wstrb           => w_axi_wstrb,
-      s_axi_wvalid          => w_axi_wvalid,
-      s_axi_wready          => w_axi_wready,
-      s_axi_bresp           => w_axi_bresp,
-      s_axi_bvalid          => w_axi_bvalid,
-      s_axi_bready          => w_axi_bready,
-      s_axi_araddr          => w_axi_araddr,
-      s_axi_arprot          => w_axi_arprot,
-      s_axi_arvalid         => w_axi_arvalid,
-      s_axi_arready         => w_axi_arready,
-      s_axi_rdata           => w_axi_rdata,
-      s_axi_rresp           => w_axi_rresp,
-      s_axi_rvalid          => w_axi_rvalid,
-      s_axi_rready          => w_axi_rready,
+      csr_valid_i           => w_csr_valid,
+      csr_access_i          => w_csr_access,
+      csr_addr_i            => w_csr_addr,
+      csr_wdata_i           => w_csr_wdata,
+      csr_wstrb_i           => w_csr_wstrb,
+      csr_ready_o           => w_csr_ready,
+      csr_status_o          => w_csr_status,
+      csr_rdata_o           => w_csr_rdata,
       s_axis_iv_tdata       => s_axis_iv_tdata,
       s_axis_iv_tuser       => s_axis_iv_tuser,
       s_axis_iv_tvalid      => s_axis_iv_tvalid,

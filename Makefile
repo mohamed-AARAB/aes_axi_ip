@@ -160,8 +160,8 @@ RGGEN_SRCS  := $(RGGEN_DIR)/rggen_rtl.vhd $(RGGEN_DIR)/rggen_or_reducer.vhd \
                $(RGGEN_DIR)/rggen_bit_field_w01trg.vhd $(RGGEN_DIR)/rggen_address_decoder.vhd \
                $(RGGEN_DIR)/rggen_backdoor_dummy.vhd \
                $(RGGEN_DIR)/rggen_register_common.vhd $(RGGEN_DIR)/rggen_default_register.vhd \
-               $(RGGEN_DIR)/rggen_adapter_common.vhd $(RGGEN_DIR)/rggen_axi4lite_skid_buffer.vhd \
-               $(RGGEN_DIR)/rggen_axi4lite_adapter.vhd rtl/generated/aes_axi.vhd
+               $(RGGEN_DIR)/rggen_adapter_common.vhd $(RGGEN_DIR)/rggen_native_adapter.vhd \
+               rtl/generated/aes_axi.vhd
 SYNTH_SRCS  := $(RGGEN_SRCS) \
                $(RTL_DIR)/aes_pkg.vhd $(RTL_DIR)/aes_funcs.vhd $(RTL_DIR)/inc32.vhd \
                $(RTL_DIR)/sync_fifo.vhd $(RTL_DIR)/stream_fork.vhd $(RTL_DIR)/stream_join.vhd \
@@ -171,6 +171,7 @@ SYNTH_SRCS  := $(RGGEN_SRCS) \
                $(RTL_DIR)/aes_cipher_block.vhd $(RTL_DIR)/aes_cipher_block_pipelined.vhd \
                $(RTL_DIR)/aes_ecb_cipher_block.vhd $(RTL_DIR)/aes_gctr.vhd \
                $(RTL_DIR)/gf128_mul.vhd $(RTL_DIR)/ghash.vhd $(RTL_DIR)/aes_gcm.vhd \
+               $(RTL_DIR)/aes_gcm_csr_core.vhd $(RTL_DIR)/axil_to_csr.vhd \
                $(RTL_DIR)/aes_gcm_axi_top.vhd
 
 synth-check: ## Synthesize configs (SYNTH_TECH=rtl|xilinx|ecp5|ice40, SYNTH_TOP=..., SYNTH_CONFIGS=...)

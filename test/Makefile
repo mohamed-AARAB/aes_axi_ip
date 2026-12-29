@@ -39,8 +39,7 @@ VHDL_SOURCES += $(RGGEN_RTL)/rggen_backdoor_dummy.vhd
 VHDL_SOURCES += $(RGGEN_RTL)/rggen_register_common.vhd
 VHDL_SOURCES += $(RGGEN_RTL)/rggen_default_register.vhd
 VHDL_SOURCES += $(RGGEN_RTL)/rggen_adapter_common.vhd
-VHDL_SOURCES += $(RGGEN_RTL)/rggen_axi4lite_skid_buffer.vhd
-VHDL_SOURCES += $(RGGEN_RTL)/rggen_axi4lite_adapter.vhd
+VHDL_SOURCES += $(RGGEN_RTL)/rggen_native_adapter.vhd
 VHDL_SOURCES += ../rtl/generated/aes_axi.vhd
 
 VHDL_SOURCES += $(RTL_SRC)/aes_pkg.vhd
@@ -62,6 +61,8 @@ VHDL_SOURCES += $(RTL_SRC)/aes_gctr.vhd
 VHDL_SOURCES += $(RTL_SRC)/gf128_mul.vhd
 VHDL_SOURCES += $(RTL_SRC)/ghash.vhd
 VHDL_SOURCES += $(RTL_SRC)/aes_gcm.vhd
+VHDL_SOURCES += $(RTL_SRC)/aes_gcm_csr_core.vhd
+VHDL_SOURCES += $(RTL_SRC)/axil_to_csr.vhd
 VHDL_SOURCES += $(RTL_SRC)/aes_gcm_axi_top.vhd
 
 TOPLEVEL := aes_gcm_axi_top

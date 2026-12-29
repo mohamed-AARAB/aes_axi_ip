@@ -26,8 +26,7 @@ RGGEN_FILES = [
     "rtl/rggen-vhdl-rtl/rggen_register_common.vhd",
     "rtl/rggen-vhdl-rtl/rggen_default_register.vhd",
     "rtl/rggen-vhdl-rtl/rggen_adapter_common.vhd",
-    "rtl/rggen-vhdl-rtl/rggen_axi4lite_skid_buffer.vhd",
-    "rtl/rggen-vhdl-rtl/rggen_axi4lite_adapter.vhd",
+    "rtl/rggen-vhdl-rtl/rggen_native_adapter.vhd",
     "rtl/generated/aes_axi.vhd",
 ]
 
@@ -53,7 +52,11 @@ CORE_FILES = [
     "rtl/src/aes_gcm.vhd",
 ]
 
-TOP_FILES = ["rtl/src/aes_gcm_axi_top.vhd"]
+TOP_FILES = [
+    "rtl/src/aes_gcm_csr_core.vhd",
+    "rtl/src/axil_to_csr.vhd",
+    "rtl/src/aes_gcm_axi_top.vhd",
+]
 XDC_FILES = ["constraints/aes_gcm_axi_top.xdc"]
 SDC_FILES = ["constraints/aes_gcm_axi_top.sdc"]
 

@@ -62,8 +62,7 @@ for f in [
     "rggen_register_common.vhd",
     "rggen_default_register.vhd",
     "rggen_adapter_common.vhd",
-    "rggen_axi4lite_skid_buffer.vhd",
-    "rggen_axi4lite_adapter.vhd",
+    "rggen_native_adapter.vhd",
 ]:
     lib.add_source_files(f"{rggen_rtl}/{f}")
 lib.add_source_files("../../rtl/generated/aes_axi.vhd")
