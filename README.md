@@ -208,6 +208,19 @@ aes_axi_ip/
 
 ---
 
+## Development & AI Assistance Notice
+
+Portions of the VHDL-2008 RTL wrappers, VUnit/cocotb verification testbenches, bare-metal C99 driver scaffolding, build/packaging automation scripts, and documentation in this repository were drafted or refactored with AI coding assistance under human architectural direction, code review, and sign-off.
+
+All RTL, software, and packaging deliverables are validated by the repository's automated verification gates:
+
+- **VHDL Unit & Protocol Regression (`make test`):** VUnit testbenches running under both NVC and GHDL against NIST SP 800-38D and IEEE 802.1AE Annex C.2.1 test vectors (AES-128/192/256, multi-bus control adapters, hardware BIST, and 10GbE MACsec TX/RX).
+- **System-Level & Driver Co-Simulation (`make test-cocotb`, `make sw-check`):** 18 cocotb AXI4-Lite + AXI4-Stream tests cross-checked against Python `cryptography` AES-GCM and live `ctypes` co-simulation of `sw/aes_gcm_driver.h` compiled with `gcc -std=c99 -Wall -Wextra -Werror -pedantic`.
+- **Static Linting & Packaging (`make lint`, `make core-check`):** VSG (819 VHDL rules via `vsg_config.yaml`), Ruff PEP 8 checks (`ruff.toml`), and automated FuseSoC CAPI=2 generic sync validation.
+- **Synthesis & FPGA Closure (`make synth-check`, `make vivado-bench`):** GHDL `--synth` + Yosys structural, zero-latch, and zero-combinational-loop assertions across multiple generic configurations, plus AMD Vivado 2025.2 Zynq-7010/Zynq-7020 place-and-route timing closure and GitHub Actions CI.
+
+---
+
 ## License
 
 Licensed under the **Solderpad Hardware License, Version 2.1** (`Apache-2.0 WITH SHL-2.1`); see [LICENSE](LICENSE) for full terms. Third-party RgGen VHDL runtime primitives under `rtl/rggen-vhdl-rtl/` are licensed under the **MIT License**.
